@@ -68,6 +68,18 @@ assert str(document.get('updateCenterVersion')) == '1', 'unexpected update-cente
 assert isinstance(plugins, dict) and plugins, 'Nexus produced no plugin entries'
 assert document.get('signature', {}).get('correct_signature'), 'update-center.json is not signed'
 assert 'core' not in document or document['core'].get('version'), 'core entry without a version breaks Jenkins'
+# Check the signature the same way Jenkins does: canonical JSON without the signature, SHA-512 with RSA.
+import sys
+sys.path.insert(0, '/opt/update-center')
+from update_center import canonical_json
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+signature = document.pop('signature')
+payload = canonical_json(document).encode('utf-8')
+assert hashlib.sha512(payload).hexdigest() == signature['correct_digest512'], 'digest does not match the document'
+cert = x509.load_der_x509_certificate(base64.b64decode(signature['certificates'][0]))
+cert.public_key().verify(bytes.fromhex(signature['correct_signature512']), payload, padding.PKCS1v15(), hashes.SHA512())
 for name, plugin in plugins.items():
     assert plugin['url'].startswith('http://127.0.0.1/download/plugins/'), 'unexpected download URL: ' + plugin['url']
 name, plugin = sorted(plugins.items(), key=lambda item: item[1]['size'])[0]

@@ -1,0 +1,26 @@
+{
+  "z": "plain",
+  "a": "tab\there\nnew\r\b\f\u0001\u001f end",
+  "q": "quote \" back \\ slash / </script>",
+  "u": "héllo – 日本 😀   ",
+  "nums": [
+    0,
+    1,
+    -5,
+    1234567890123
+  ],
+  "b": [
+    true,
+    false
+  ],
+  "nested": {
+    "y": [],
+    "x": {},
+    "B": "upper",
+    "_": "u"
+  },
+  "empty": "",
+  "brackets": "[x] y",
+  "sp": "a  b",
+  "uni": "é"
+}
