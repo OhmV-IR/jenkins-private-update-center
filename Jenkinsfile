@@ -29,18 +29,23 @@ pipeline {
                         echo "Building test image ${IMAGE}..."
                         docker build -t "$IMAGE" .
                         echo "Starting test container ${TEST_CONTAINER}..."
-                        docker run -d --rm --name "$TEST_CONTAINER" -p 127.0.0.1::80 \
+                        # No published port: the checks run inside the container, so they work
+                        # whether this agent runs on the Docker host or in a container next to it.
+                        docker run -d --name "$TEST_CONTAINER" \
                             --env NEXUS_URL --env NEXUS_USER --env NEXUS_PASS \
                             --env CF_ACCESS_CLIENT_ID --env CF_ACCESS_CLIENT_SECRET \
                             --env UPDATE_CENTER_URL=http://127.0.0.1 \
                             "$IMAGE"
 
-                        TEST_PORT="$(docker port "$TEST_CONTAINER" 80/tcp | awk -F: '{print $NF}')"
-                        TEST_URL="http://127.0.0.1:${TEST_PORT}/update-center.json"
-                        echo "Container started on port ${TEST_PORT}; waiting for Nexus generation..."
+                        echo "Container started; waiting for the first generation from Nexus..."
                         READY=false
                         for attempt in $(seq 1 60); do
-                            if curl --fail --silent --connect-timeout 3 --max-time 5 "$TEST_URL" -o /dev/null; then
+                            if [ "$(docker inspect -f '{{.State.Running}}' "$TEST_CONTAINER" 2>/dev/null)" != true ]; then
+                                echo "The update center container stopped. Its logs:"
+                                docker logs --tail 80 "$TEST_CONTAINER" || true
+                                exit 1
+                            fi
+                            if docker exec "$TEST_CONTAINER" python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1/update-center.json', timeout=5).read()" >/dev/null 2>&1; then
                                 READY=true
                                 break
                             fi
