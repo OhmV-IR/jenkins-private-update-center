@@ -48,6 +48,7 @@ LOG = logging.getLogger("update-center")
 PLUGIN_EXTENSIONS = ("hpi", "jpi")
 # Plugin ids end up as JSON object keys and URL path segments.
 PLUGIN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+DEFAULT_NEXUS_USER_AGENT = "Apache-Maven/3.9.6"
 VERSION_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+-]*$")
 
 
@@ -74,6 +75,9 @@ class Config:
     listen_port: int
     run_as_root: bool
     include_snapshots: bool
+    # The earlier version sent Maven's User-Agent to Nexus; some Cloudflare and WAF rules only let
+    # known clients through, so keep sending it unless told otherwise.
+    nexus_user_agent: str = DEFAULT_NEXUS_USER_AGENT
 
     @staticmethod
     def from_env(env=None):
@@ -119,6 +123,7 @@ class Config:
             listen_port=port,
             run_as_root=get("RUN_AS_ROOT", "false").lower() in ("1", "true", "yes"),
             include_snapshots=get("INCLUDE_SNAPSHOTS", "false").lower() in ("1", "true", "yes"),
+            nexus_user_agent=get("NEXUS_USER_AGENT") or DEFAULT_NEXUS_USER_AGENT,
         )
 
     @property
@@ -168,7 +173,7 @@ class Nexus:
         origin = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "", "", ""))
         self.repository_url = f"{origin}{context_path}/repository/{urllib.parse.quote(self.repository)}/"
         self.search_url = f"{origin}{context_path}/service/rest/v1/search/assets"
-        self.headers = {"User-Agent": "jenkins-private-update-center"}
+        self.headers = {"User-Agent": config.nexus_user_agent}
         if config.nexus_user:
             token = base64.b64encode(f"{config.nexus_user}:{config.nexus_pass}".encode()).decode()
             self.headers["Authorization"] = "Basic " + token

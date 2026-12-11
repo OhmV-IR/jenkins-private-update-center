@@ -51,7 +51,7 @@ pipeline {
                             sleep 5
                         done
                         if [ "$READY" != true ]; then
-                            echo "Timed out waiting for update-center.json after 10 minutes. Container logs:"
+                            echo "Timed out waiting for update-center.json after 5 minutes. Container logs:"
                             docker logs --tail 80 "$TEST_CONTAINER"
                             exit 1
                         fi

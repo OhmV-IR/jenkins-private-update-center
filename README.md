@@ -207,6 +207,7 @@ plugins that are only in Nexus.
 | `INCLUDE_SNAPSHOTS` | `false` | Also publish `-SNAPSHOT` versions |
 | `LISTEN_PORT` | `80` | Port inside the container |
 | `DATA_DIR` | `/var/lib/update-center` | Signing key, plugin cache and published site |
+| `NEXUS_USER_AGENT` | `Apache-Maven/3.9.6` | User-Agent sent to Nexus, kept from the earlier version for proxies and WAF rules that only allow Maven clients |
 | `LOG_LEVEL` | `INFO` | `DEBUG` shows every Nexus request |
 
 The container starts as root only to prepare `DATA_DIR`, then runs as uid 10001.
