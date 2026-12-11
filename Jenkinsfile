@@ -29,18 +29,23 @@ pipeline {
                         echo "Building test image ${IMAGE}..."
                         docker build -t "$IMAGE" .
                         echo "Starting test container ${TEST_CONTAINER}..."
-                        docker run -d --rm --name "$TEST_CONTAINER" -p 127.0.0.1::80 \
+                        # No published port: the checks run inside the container, so they work
+                        # whether this agent runs on the Docker host or in a container next to it.
+                        docker run -d --name "$TEST_CONTAINER" \
                             --env NEXUS_URL --env NEXUS_USER --env NEXUS_PASS \
                             --env CF_ACCESS_CLIENT_ID --env CF_ACCESS_CLIENT_SECRET \
                             --env UPDATE_CENTER_URL=http://127.0.0.1 \
                             "$IMAGE"
 
-                        TEST_PORT="$(docker port "$TEST_CONTAINER" 80/tcp | awk -F: '{print $NF}')"
-                        TEST_URL="http://127.0.0.1:${TEST_PORT}/update-center.json"
-                        echo "Container started on port ${TEST_PORT}; waiting for Nexus generation..."
+                        echo "Container started; waiting for the first generation from Nexus..."
                         READY=false
                         for attempt in $(seq 1 60); do
-                            if curl --fail --silent --connect-timeout 3 --max-time 5 "$TEST_URL" -o /dev/null; then
+                            if [ "$(docker inspect -f '{{.State.Running}}' "$TEST_CONTAINER" 2>/dev/null)" != true ]; then
+                                echo "The update center container stopped. Its logs:"
+                                docker logs --tail 80 "$TEST_CONTAINER" || true
+                                exit 1
+                            fi
+                            if docker exec "$TEST_CONTAINER" python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1/update-center.json', timeout=5).read()" >/dev/null 2>&1; then
                                 READY=true
                                 break
                             fi
@@ -51,7 +56,7 @@ pipeline {
                             sleep 5
                         done
                         if [ "$READY" != true ]; then
-                            echo "Timed out waiting for update-center.json after 10 minutes. Container logs:"
+                            echo "Timed out waiting for update-center.json after 5 minutes. Container logs:"
                             docker logs --tail 80 "$TEST_CONTAINER"
                             exit 1
                         fi
@@ -68,6 +73,18 @@ assert str(document.get('updateCenterVersion')) == '1', 'unexpected update-cente
 assert isinstance(plugins, dict) and plugins, 'Nexus produced no plugin entries'
 assert document.get('signature', {}).get('correct_signature'), 'update-center.json is not signed'
 assert 'core' not in document or document['core'].get('version'), 'core entry without a version breaks Jenkins'
+# Check the signature the same way Jenkins does: canonical JSON without the signature, SHA-512 with RSA.
+import sys
+sys.path.insert(0, '/opt/update-center')
+from update_center import canonical_json
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
+signature = document.pop('signature')
+payload = canonical_json(document).encode('utf-8')
+assert hashlib.sha512(payload).hexdigest() == signature['correct_digest512'], 'digest does not match the document'
+cert = x509.load_der_x509_certificate(base64.b64decode(signature['certificates'][0]))
+cert.public_key().verify(bytes.fromhex(signature['correct_signature512']), payload, padding.PKCS1v15(), hashes.SHA512())
 for name, plugin in plugins.items():
     assert plugin['url'].startswith('http://127.0.0.1/download/plugins/'), 'unexpected download URL: ' + plugin['url']
 name, plugin = sorted(plugins.items(), key=lambda item: item[1]['size'])[0]
