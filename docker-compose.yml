@@ -3,18 +3,25 @@ services:
     build: .
     image: registry.ohmvir.dev/jenkins-update-center
     container_name: jenkins-update-center
-    restart: always
+    restart: unless-stopped
     ports:
       - "${UPDATE_CENTER_PORT:-8089}:80"
     environment:
+      # Nexus repository that holds your plugins: https://<nexus>/repository/<name>/
       - NEXUS_URL=${NEXUS_URL}
-      - NEXUS_USER=${NEXUS_USER}
-      - NEXUS_PASS=${NEXUS_PASS}
+      # Read-only Nexus account (leave both empty if the repository allows anonymous reads).
+      - NEXUS_USER=${NEXUS_USER:-}
+      - NEXUS_PASS=${NEXUS_PASS:-}
+      # Cloudflare Access service token, only if Nexus sits behind Cloudflare Access.
       - CF_ACCESS_CLIENT_ID=${CF_ACCESS_CLIENT_ID:-}
       - CF_ACCESS_CLIENT_SECRET=${CF_ACCESS_CLIENT_SECRET:-}
+      # Base URL Jenkins uses to reach this container; plugin download links are built from it.
       - UPDATE_CENTER_URL=${UPDATE_CENTER_URL:-http://localhost:8089}
+      # Update site id; Jenkins must use the same id for this site.
+      - UPDATE_CENTER_ID=${UPDATE_CENTER_ID:-ohmvir-nexus}
+      - SYNC_INTERVAL_SECONDS=${SYNC_INTERVAL_SECONDS:-300}
     volumes:
-      # Holds the published site, the Nexus download cache and the signing key.
+      # Holds the signing key, the plugin cache and the published site.
       # Keep it across upgrades: Jenkins trusts the certificate generated here.
       - update_center_data:/var/lib/update-center
 

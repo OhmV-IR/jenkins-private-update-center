@@ -1,0 +1,1 @@
+{"a":"tab\u0009here\u000anew\u000d\u0008\u000c\u0001\u001f end","b":[true,false],"brackets":"[x] y","empty":"","nested":{"B":"upper","_":"u","x":{},"y":[]},"nums":[0,1,-5,1234567890123],"q":"quote \" back \\ slash / </script>","sp":"a  b","u":"héllo – 日本 😀   ","uni":"é","z":"plain"}

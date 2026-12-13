@@ -1,0 +1,50 @@
+# Throwaway end-to-end test: a Nexus, the update center and a Jenkins, all local.
+# Driven by run-e2e.sh; nothing here is meant for production.
+name: uc-e2e
+
+services:
+  nexus:
+    # 3.70.x is the last Nexus line that starts without a license/EULA step, which keeps this
+    # test unattended. The update center only uses the search and download APIs, which are the
+    # same on current Nexus releases.
+    image: sonatype/nexus3:3.70.4
+    ports:
+      - "127.0.0.1:${E2E_NEXUS_PORT:-18081}:8081"
+    volumes:
+      - nexus_data:/nexus-data
+
+  uc:
+    build:
+      context: ../..
+    image: ${UC_IMAGE:-jenkins-update-center:e2e}
+    depends_on: [nexus]
+    environment:
+      NEXUS_URL: http://nexus:8081/repository/maven-releases/
+      NEXUS_USER: update-center
+      NEXUS_PASS: uc-reader-pass
+      UPDATE_CENTER_URL: http://uc
+      UPDATE_CENTER_ID: ohmvir-nexus
+      SYNC_INTERVAL_SECONDS: "15"
+    ports:
+      - "127.0.0.1:${E2E_UC_PORT:-18089}:80"
+    volumes:
+      - uc_data:/var/lib/update-center
+
+  jenkins:
+    image: ${E2E_JENKINS_IMAGE:-jenkins/jenkins:lts-jdk21}
+    depends_on: [uc]
+    environment:
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      PRIVATE_UPDATE_SITE_ID: ohmvir-nexus
+      PRIVATE_UPDATE_SITE_URL: http://uc/update-center.json
+    ports:
+      - "127.0.0.1:${E2E_JENKINS_PORT:-18080}:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ../../jenkins/private-update-site.groovy:/var/jenkins_home/init.groovy.d/private-update-site.groovy:ro
+      - ./work/rootCAs:/var/jenkins_home/update-center-rootCAs:ro
+
+volumes:
+  nexus_data:
+  uc_data:
+  jenkins_home:
