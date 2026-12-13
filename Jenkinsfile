@@ -100,13 +100,14 @@ urllib.request.urlopen('http://127.0.0.1/update-center.crt', timeout=15).read()
 print('Validated signed update-center with %d plugins; downloaded %s %s' % (len(plugins), name, plugin['version']))
 "
 
-                        echo "Tagging tested image for publication..."
-                        docker tag "$IMAGE" localhost:5000/jenkins-update-center:latest
+                        echo "Validated ${IMAGE}."
                     '''
                 }
             }
         }
         stage('Push') {
+            // Only master publishes; PR and other branch builds stop after testing.
+            when { branch 'master' }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'docker_serv_priv_registry', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
@@ -120,6 +121,7 @@ print('Validated signed update-center with %d plugins; downloaded %s %s' % (len(
                         }
                         trap cleanup EXIT
 
+                        docker tag "localhost:5000/jenkins-update-center:${BUILD_NUMBER}" localhost:5000/jenkins-update-center:latest
                         printf '%s' "$DOCKER_PASS" | docker login localhost:5000 --username "$DOCKER_USER" --password-stdin
                         docker push localhost:5000/jenkins-update-center:latest
                     '''
