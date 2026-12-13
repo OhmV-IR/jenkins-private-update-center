@@ -181,5 +181,43 @@ class GeneratorTest(unittest.TestCase):
             uc.Nexus(uc.Config.from_env({"NEXUS_URL": "http://n/no-repo/", "UPDATE_CENTER_URL": "http://uc"}))
 
 
+class RedirectDescriptionTest(unittest.TestCase):
+    """A cross-origin redirect is refused; the error must say why without leaking its query string."""
+
+    def _error(self, location):
+        import email.message
+        import urllib.error
+        headers = email.message.Message()
+        headers["Location"] = location
+        return urllib.error.HTTPError("https://nexus.example/service/rest/v1/search/assets?repository=r",
+                                      302, "Found", headers, None)
+
+    def _nexus(self, **extra):
+        env = {"NEXUS_URL": "https://nexus.example/repository/r/", "UPDATE_CENTER_URL": "http://uc"}
+        env.update(extra)
+        return uc.Nexus(uc.Config.from_env(env))
+
+    def test_cloudflare_access_with_token(self):
+        nexus = self._nexus(CF_ACCESS_CLIENT_ID="id-value", CF_ACCESS_CLIENT_SECRET="secret-value")
+        text = nexus._describe(self._error(
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/nexus.example?kid=abc&redirect_url=%2F"))
+        self.assertIn("HTTP 302", text)
+        self.assertIn("did not accept the service token", text)
+        self.assertIn("Service Auth", text)
+        self.assertNotIn("kid=", text)
+        self.assertNotIn("secret-value", text)
+        self.assertNotIn("id-value", text)
+
+    def test_cloudflare_access_without_token(self):
+        text = self._nexus()._describe(self._error("https://team.cloudflareaccess.com/cdn-cgi/access/login/x"))
+        self.assertIn("no service token is set", text)
+
+    def test_other_origin(self):
+        text = self._nexus()._describe(self._error("http://nexus.example/service/rest/v1/search/assets?x=1"))
+        self.assertIn("different origin", text)
+        self.assertIn("http://nexus.example/service/rest/v1/search/assets", text)
+        self.assertNotIn("x=1", text)
+
+
 if __name__ == "__main__":
     unittest.main()

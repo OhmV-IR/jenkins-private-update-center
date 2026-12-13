@@ -189,12 +189,30 @@ class Nexus:
     def _describe(self, error):
         if isinstance(error, urllib.error.HTTPError):
             hint = ""
-            if error.code in (401, 403):
+            if 300 <= error.code < 400:
+                hint = self._describe_redirect(error)
+            elif error.code in (401, 403):
                 hint = " (check NEXUS_USER/NEXUS_PASS and, behind Cloudflare Access, CF_ACCESS_CLIENT_ID/SECRET)"
             elif error.code == 404:
                 hint = " (check that NEXUS_URL names an existing repository)"
             return f"HTTP {error.code}{hint}"
         return f"{type(error).__name__}: {error}"
+
+    def _describe_redirect(self, error):
+        """Say where a refused redirect pointed, without its query string (it can carry tokens)."""
+        location = (error.headers.get("Location", "") if error.headers else "") or ""
+        target = urllib.parse.urlsplit(urllib.parse.urljoin(error.geturl() or "", location))
+        where = f"{target.scheme}://{target.hostname}{target.path}" if target.hostname else "an unknown location"
+        host = (target.hostname or "").lower()
+        if host.endswith(".cloudflareaccess.com") or "/cdn-cgi/access/" in target.path:
+            if "CF-Access-Client-Id" not in self.headers:
+                return (f" to Cloudflare Access login at {where}: Nexus is behind Cloudflare Access and no service "
+                        "token is set; set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET")
+            return (f" to Cloudflare Access login at {where}: Cloudflare Access did not accept the service token in "
+                    "CF_ACCESS_CLIENT_ID/SECRET. Check that the token is current and that the Access application for "
+                    "the Nexus host has a policy with the Service Auth action that includes this token")
+        return (f" to {where}, a different origin, so the redirect was not followed (credentials stay on the Nexus "
+                "origin). Point NEXUS_URL at the final address, or check what is redirecting")
 
     def search_plugin_assets(self):
         """Every .hpi/.jpi asset in the repository, as Nexus search API items."""

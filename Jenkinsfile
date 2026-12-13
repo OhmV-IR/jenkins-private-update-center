@@ -45,6 +45,12 @@ pipeline {
                                 docker logs --tail 80 "$TEST_CONTAINER" || true
                                 exit 1
                             fi
+                            # The generator logs a failure and retries later; a CI run stops at the first one.
+                            if docker logs "$TEST_CONTAINER" 2>&1 | grep -q "Update center generation failed"; then
+                                echo "The first generation from Nexus failed. Container logs:"
+                                docker logs --tail 80 "$TEST_CONTAINER" || true
+                                exit 1
+                            fi
                             if docker exec "$TEST_CONTAINER" python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1/update-center.json', timeout=5).read()" >/dev/null 2>&1; then
                                 READY=true
                                 break
