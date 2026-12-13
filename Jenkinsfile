@@ -109,7 +109,7 @@ print('Validated signed update-center with %d plugins; downloaded %s %s' % (len(
             // Only master publishes; PR and other branch builds stop after testing.
             when { branch 'master' }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'docker_serv_priv_registry', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                withCredentials([usernamePassword(credentialsId: 'docker_server_priv_registry', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh '''
                         set +x
                         set -eu
